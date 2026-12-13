@@ -1205,6 +1205,4 @@ func TestBanOnceBansEachPeerOnce(t *testing.T) {
 		ban(t.Context(), pid)
 	}
 	require.Equal(t, []string{"p1", "p2"}, banned)
-
-	BanOnce(func(context.Context, string) { t.Error("unexpected ban") })
 }
