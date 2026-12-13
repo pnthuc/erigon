@@ -1580,3 +1580,34 @@ func TestCommitCollectsMetricsOnlyForWrites(t *testing.T) {
 	require.Positive(t, size.GetValueUint64())
 	require.Positive(t, limit.GetValueUint64())
 }
+
+var errAbort = errors.New("abort")
+
+func TestCommitGenerationCountsWriteCommits(t *testing.T) {
+	path := t.TempDir()
+	db := mdbx.New(dbcfg.TemporaryDB, log.Root()).Path(path).
+		WithTableCfg(func(kv.TableCfg) kv.TableCfg { return kv.ChaindataTablesCfg }).MustOpen()
+	writer := db.(*mdbx.MdbxKV)
+	generation := func() uint64 {
+		gen, ok := writer.CommitGeneration()
+		require.True(t, ok, "the handle that writes sees every commit")
+		return gen
+	}
+
+	before := generation()
+	require.NoError(t, db.Update(t.Context(), func(tx kv.RwTx) error {
+		return tx.Put(kv.Headers, []byte{1}, []byte{1})
+	}))
+	require.Equal(t, before+1, generation(), "a write commit moves the generation")
+
+	require.ErrorIs(t, db.Update(t.Context(), func(kv.RwTx) error { return errAbort }), errAbort)
+	require.NoError(t, db.View(t.Context(), func(kv.Tx) error { return nil }))
+	require.Equal(t, before+1, generation(), "aborted and read-only txs leave it unchanged")
+	db.Close()
+
+	accede := mdbx.New(dbcfg.TemporaryDB, log.Root()).Path(path).
+		WithTableCfg(func(kv.TableCfg) kv.TableCfg { return kv.ChaindataTablesCfg }).Accede(true).MustOpen()
+	t.Cleanup(accede.Close)
+	_, ok := accede.(*mdbx.MdbxKV).CommitGeneration()
+	require.False(t, ok, "a handle opened next to another process cannot see that process's commits")
+}
