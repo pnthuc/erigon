@@ -81,6 +81,9 @@ type beaconStatesCollector struct {
 	builderPendingPaymentsCollector         *etl.Collector
 	ptcWindowEpochCollector                 *etl.Collector
 	latestExecutionPayloadBidCollector      *etl.Collector
+	// heze -- collectors
+	pqRegistrationsCollector *etl.Collector
+	lastPQRegistrations      *storedPQRegistrations
 	// gloas -- diffs data structures
 	buildersWriter                   *state_accessors.BuildersDiffWriter
 	builderPendingWithdrawalsWriter  *base_encoding.SSZQueueEncoder[*cltypes.BuilderPendingWithdrawal]
@@ -142,6 +145,7 @@ func newBeaconStatesCollector(beaconCfg *clparams.BeaconChainConfig, tmpdir stri
 		builderPendingPaymentsCollector:         etl.NewCollectorWithAllocator(kv.BuilderPendingPaymentsTable, tmpdir, etl.SmallSortableBuffers, logger).LogLvl(log.LvlInfo),
 		ptcWindowEpochCollector:                 etl.NewCollectorWithAllocator(kv.PtcWindowEpochTable, tmpdir, etl.SmallSortableBuffers, logger).LogLvl(log.LvlInfo),
 		latestExecutionPayloadBidCollector:      etl.NewCollectorWithAllocator(kv.LatestExecutionPayloadBidTable, tmpdir, etl.SmallSortableBuffers, logger).LogLvl(log.LvlInfo),
+		pqRegistrationsCollector:                etl.NewCollectorWithAllocator(kv.PQRegistrations, tmpdir, etl.SmallSortableBuffers, logger).LogLvl(log.LvlInfo),
 
 		buildersWriter:                   new(state_accessors.BuildersDiffWriter),
 		builderPendingWithdrawalsWriter:  base_encoding.NewSSZQueueEncoder[*cltypes.BuilderPendingWithdrawal](func(a, b *cltypes.BuilderPendingWithdrawal) bool { return *a == *b }),
@@ -245,6 +249,11 @@ func (i *beaconStatesCollector) addGenesisState(state *state.CachingBeaconState)
 			return err
 		}
 		if err := i.collectLatestExecutionPayloadBid(slot, state.GetLatestExecutionPayloadBid()); err != nil {
+			return err
+		}
+	}
+	if state.Version().IsHezeLineage() {
+		if err := i.collectPQRegistrations(slot, state, true); err != nil {
 			return err
 		}
 	}
@@ -480,6 +489,84 @@ func (i *beaconStatesCollector) collectLatestExecutionPayloadBid(slot uint64, bi
 	return i.latestExecutionPayloadBidCollector.Collect(base_encoding.Encode64ToBytes4(slot), i.buf.Bytes())
 }
 
+// storedPQRegistrations is the roots and a shallow copy of the lists in the last written row.
+type storedPQRegistrations struct {
+	roots [2]common.Hash
+	lists *solid.PQRegistrations
+}
+
+// collectPQRegistrations writes a row for the PQ registration lists at required slots and whenever they differ from the
+// last written row, so the lists at any slot are the last full row at or before it with the later diff rows applied.
+// Required slots and slots without a baseline get a full row; the other slots get a diff against the last written
+// lists.
+func (i *beaconStatesCollector) collectPQRegistrations(slot uint64, st *state.CachingBeaconState, dump bool) error {
+	roots, err := pqRegistrationsRoots(st)
+	if err != nil {
+		return err
+	}
+	last := i.lastPQRegistrations
+	if !dump && last != nil && roots == last.roots {
+		return nil
+	}
+	post := newStoredPQRegistrations(roots, st)
+	var kind byte
+	var payload []byte
+	if dump || last == nil {
+		kind = solid.PQRegistrationsRowFull
+		payload, err = post.lists.EncodeSSZ(nil)
+	} else {
+		kind = solid.PQRegistrationsRowDiff
+		payload, err = state_accessors.EncodePQRegistrationsDiff(last.lists, post.lists)
+	}
+	if err != nil {
+		return err
+	}
+	i.buf.Reset()
+	i.buf.WriteByte(kind)
+	i.compressor.Reset(i.buf)
+	if _, err := i.compressor.Write(payload); err != nil {
+		return err
+	}
+	if err := i.compressor.Close(); err != nil {
+		return err
+	}
+	i.lastPQRegistrations = post
+	return i.pqRegistrationsCollector.Collect(base_encoding.Encode64ToBytes4(slot), i.buf.Bytes())
+}
+
+func pqRegistrationsRoots(st *state.CachingBeaconState) ([2]common.Hash, error) {
+	validatorsRoot, err := st.GetValidatorPQRegistrations().HashSSZ()
+	if err != nil {
+		return [2]common.Hash{}, err
+	}
+	buildersRoot, err := st.GetBuilderPQRegistrations().HashSSZ()
+	if err != nil {
+		return [2]common.Hash{}, err
+	}
+	return [2]common.Hash{validatorsRoot, buildersRoot}, nil
+}
+
+func newStoredPQRegistrations(roots [2]common.Hash, st *state.CachingBeaconState) *storedPQRegistrations {
+	return &storedPQRegistrations{
+		roots: roots,
+		lists: &solid.PQRegistrations{Validators: st.GetValidatorPQRegistrations().ShallowCopy(), Builders: st.GetBuilderPQRegistrations().ShallowCopy()},
+	}
+}
+
+// seedPQRegistrations makes the lists of st the baseline of the next diff, so a collector that replaces one whose rows
+// are already committed does not repeat a full row for unchanged lists.
+func (i *beaconStatesCollector) seedPQRegistrations(st *state.CachingBeaconState) error {
+	if st == nil || !st.Version().IsHezeLineage() {
+		return nil
+	}
+	roots, err := pqRegistrationsRoots(st)
+	if err != nil {
+		return err
+	}
+	i.lastPQRegistrations = newStoredPQRegistrations(roots, st)
+	return nil
+}
+
 func (i *beaconStatesCollector) collectIntraEpochRandaoMix(slot uint64, randao common.Hash) error {
 	return i.intraRandaoMixesCollector.Collect(base_encoding.Encode64ToBytes4(slot), randao[:])
 }
@@ -647,6 +734,9 @@ func (i *beaconStatesCollector) flush(ctx context.Context, tx kv.RwTx) error {
 	if err := i.latestExecutionPayloadBidCollector.Load(tx, kv.LatestExecutionPayloadBidTable, etl.IdentityLoadFunc, etl.TransformArgs{Quit: ctx.Done()}); err != nil {
 		return err
 	}
+	if err := i.pqRegistrationsCollector.Load(tx, kv.PQRegistrations, etl.IdentityLoadFunc, etl.TransformArgs{Quit: ctx.Done()}); err != nil {
+		return err
+	}
 
 	return i.balancesDumpsCollector.Load(tx, kv.BalancesDump, loadfunc, etl.TransformArgs{Quit: ctx.Done()})
 }
@@ -686,6 +776,7 @@ func (i *beaconStatesCollector) close() {
 	i.builderPendingPaymentsCollector.Close()
 	i.ptcWindowEpochCollector.Close()
 	i.latestExecutionPayloadBidCollector.Close()
+	i.pqRegistrationsCollector.Close()
 }
 
 // antiquateFullUint64List goes on mdbx as it is full of common repeated patter always and thus fits with 16KB pages.

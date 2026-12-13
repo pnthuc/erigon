@@ -220,6 +220,9 @@ func (s *Antiquary) IncrementBeaconState(ctx context.Context, to uint64) error {
 	if err := s.initializeStateAntiquaryIfNeeded(ctx, tx); err != nil {
 		return err
 	}
+	if err := stateAntiquaryCollector.seedPQRegistrations(s.currentState); err != nil {
+		return err
+	}
 	if freshState {
 		// A reconstruction resumed with backoff can re-flush rows the prune
 		// marker already passed; floor the markers so those rows stay prunable.
@@ -412,6 +415,9 @@ func (s *Antiquary) IncrementBeaconState(ctx context.Context, to uint64) error {
 			}
 			stateAntiquaryCollector.close()
 			stateAntiquaryCollector = newBeaconStatesCollector(s.cfg, s.dirs.Tmp, s.logger)
+			if err := stateAntiquaryCollector.seedPQRegistrations(s.currentState); err != nil {
+				return err
+			}
 			changedValidators = &sync.Map{}
 			lastCommitSlot = slot
 			s.pruneFrozenStateTables(ctx, s.currentState.Slot())
@@ -456,6 +462,11 @@ func (s *Antiquary) IncrementBeaconState(ctx context.Context, to uint64) error {
 					if err := stateAntiquaryCollector.collectPayloadExpectedWithdrawalsDump(slot, s.currentState.GetPayloadExpectedWithdrawals()); err != nil {
 						return err
 					}
+				}
+			}
+			if snapshotsync.PQRegistrationsRowRequired(s.cfg, slot) {
+				if err := stateAntiquaryCollector.collectPQRegistrations(slot, s.currentState, true); err != nil {
+					return err
 				}
 			}
 			if slot%s.cfg.SlotsPerEpoch == 0 {
@@ -576,6 +587,11 @@ func (s *Antiquary) IncrementBeaconState(ctx context.Context, to uint64) error {
 				return err
 			}
 			if err := stateAntiquaryCollector.collectLatestExecutionPayloadBid(slot, s.currentState.GetLatestExecutionPayloadBid()); err != nil {
+				return err
+			}
+		}
+		if s.currentState.Version().IsHezeLineage() {
+			if err := stateAntiquaryCollector.collectPQRegistrations(slot, s.currentState, snapshotsync.PQRegistrationsRowRequired(s.cfg, slot)); err != nil {
 				return err
 			}
 		}
