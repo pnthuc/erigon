@@ -14,26 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {test-group: consensus, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
-          - {test-group: consensus, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
-          - {test-group: consensus, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
-          - {test-group: consensus, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
-          - {test-group: execution-other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
-          - {test-group: execution-other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
-          - {test-group: execution-other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
-          - {test-group: execution-other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
-          - {test-group: core-rpc, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
-          - {test-group: core-rpc, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
-          - {test-group: core-rpc, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
-          - {test-group: core-rpc, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
-          - {test-group: other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
-          - {test-group: other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
-          - {test-group: other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
-          - {test-group: other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
-          - {test-group: execution-tests, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
-          - {test-group: execution-tests, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
-          - {test-group: execution-tests, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
-          - {test-group: execution-tests, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
+          - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 1}
+          - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 2}
+          - {test-group: core-rpc, ref: 9f48f0a598d90fa8981ca805af76272362ff7cb2, n: 1}
+          - {test-group: core-rpc, ref: 9f48f0a598d90fa8981ca805af76272362ff7cb2, n: 2}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -67,5 +51,8 @@ jobs:
           awk -v t="$at" '$4<=t && $5>=t {print "ATPEAK", $0}' "$MAXRSS_LOG"
           echo "JOBTIME $SECONDS s"
           sort -rn "$MAXRSS_LOG" | head -40 | sed 's/^/MAXRSS /'
+          export MAXRSS_LOG="$RUNNER_TEMP/alone.txt"
+          GOEXPERIMENT=jsonv2 go test -race -count=1 -run '^TestEthConfig$' -exec="$GITHUB_WORKSPACE/.github/workflows/scripts/maxrss.py" ./rpc/jsonrpc
+          sed 's/^/ALONE /' "$MAXRSS_LOG"
       - uses: ./.github/actions/cleanup-erigon
         if: always()
