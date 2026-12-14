@@ -76,7 +76,7 @@ or from an RPC daemon with `--datadir` on the Erigon machine.
 
 ### Healthcheck
 
-There are 2 options for running healtchecks: POST request or a GET request with custom headers. Both options are
+There are 2 options for running healthchecks: POST request or a GET request with custom headers. Both options are
 available at the `/health` endpoint.
 
 #### POST request
@@ -178,6 +178,14 @@ This should return something along the lines of this (depending on how far your 
 }
 ```
 
+To verify that the endpoint is serving the expected network (for example, `"0x1"` for Ethereum Mainnet), query `eth_chainId`:
+
+```[bash]
+curl -X POST -H "Content-Type: application/json" --data '{"jsonrpc": "2.0", "method": "eth_chainId", "params": [], "id": 1}' localhost:8545
+```
+
+When comparing hosted or public Ethereum JSON-RPC endpoints alongside a local `rpcdaemon`, you can check candidate providers in the [Chain.Love Ethereum API directory](https://eth.chain.love/toolbox/apis) and verify supported namespaces, trace/archive availability, and rate limits in each provider's documentation.
+
 Also, there
 are [extensive instructions for using Postman](https://github.com/erigontech/erigon/wiki/Using-Postman-to-Test-TurboGeth-RPC)
 to test the RPC.
@@ -212,7 +220,7 @@ Some methods, if not found historical data in DB, can fallback to old blocks re-
 the `--http.url` flag is an optional flag which allows one to bind the HTTP server to a socket, for
 example, `tcp6://:8545` or `unix:///erigon_http.socket`
 
-If the `--http.url` flag is set, then `--http.addr` and `--http.port` with both be ignored.
+If the `--http.url` flag is set, then `--http.addr` and `--http.port` will both be ignored.
 
 note that this is NOT geth-style IPC. for that, read the next section, IPC endpoint(geth-compatible)
 
@@ -229,7 +237,7 @@ By default, the HTTPS server will run on the HTTP port + 363. use flag `--https.
 The HTTPS server will inherit all other configuration parameters from http, for instance, enabling the websocket server,
 cors domains, or enabled namespaces
 
-If the `--https.url` flag is set, then `--https.addr` and `--https.port` with both be ignored.
+If the `--https.url` flag is set, then `--https.addr` and `--https.port` will both be ignored.
 
 ### IPC endpoint (geth compatible)
 
