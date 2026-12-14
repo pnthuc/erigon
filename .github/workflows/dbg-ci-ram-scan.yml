@@ -14,8 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {test-group: consensus, ref: 1b41b7a5258ce95d89e237f040a5f0ade8adb74a}
-          - {test-group: core-rpc, ref: 94cd36f641377701978f005106ed490528028a05}
+          - {test-group: consensus, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 1}
+          - {test-group: consensus, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 2}
+          - {test-group: consensus, ref: 36be50008bb9876ff77ed0e6457948484a42bebc, n: 1}
+          - {test-group: consensus, ref: 36be50008bb9876ff77ed0e6457948484a42bebc, n: 2}
+          - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 1}
+          - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 2}
+          - {test-group: core-rpc, ref: e62ec027dcb6257f9527c28f49bb07dcb27039c7, n: 1}
+          - {test-group: core-rpc, ref: e62ec027dcb6257f9527c28f49bb07dcb27039c7, n: 2}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -56,9 +62,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {pkg: ./cl/beacon/handler, ref: 1b41b7a5258ce95d89e237f040a5f0ade8adb74a}
-          - {pkg: ./cl/beacon/handler, ref: f998f87f7495788f30a3226bf60576e7ccea9120}
-          - {pkg: ./rpc/jsonrpc, ref: 94cd36f641377701978f005106ed490528028a05}
+          - {pkg: ./cl/beacon/handler, ref: 36be50008bb9876ff77ed0e6457948484a42bebc}
+          - {pkg: ./rpc/jsonrpc, ref: e62ec027dcb6257f9527c28f49bb07dcb27039c7}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
