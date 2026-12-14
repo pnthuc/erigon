@@ -1,0 +1,77 @@
+name: dbg CI RAM scan
+on:
+  push:
+    branches: [alex/ci_ram_scan2_310_dbg]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  race:
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        test-group: [execution-tests, execution-other, consensus, core-rpc, other]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-erigon
+        with:
+          cleanup-space: true
+          build-cache-extra-key: ${{ matrix.test-group }}-commitment-v3
+          ramdisk: true
+          cache-namespace: test-all-erigon-race
+      - name: Run tests with max RSS per package
+        env:
+          SKIP_FLAKY_TESTS: 'true'
+          CGO_CFLAGS: -D__BLST_PORTABLE__
+          ERIGON_COMMITMENT_V3: 'true'
+          TEST_GROUP: ${{ matrix.test-group }}
+        run: |
+          export MAXRSS_LOG="$RUNNER_TEMP/maxrss.txt"
+          (while sleep 2; do echo "$(free -m | awk '/Mem:/{print $3, $6}') $(date +%s)"; done > "$RUNNER_TEMP/used.txt") &
+          make test-group TEST_GROUP="$TEST_GROUP" GO_FLAGS="-race -timeout=60m -exec=$GITHUB_WORKSPACE/.github/workflows/scripts/maxrss.py" || true
+          read -r used shared at <<< "$(sort -rn "$RUNNER_TEMP/used.txt" | head -1)"
+          echo "JOBPEAK used=$used MiB buffcache=$shared at=$at"
+          awk -v t="$at" '$4<=t && $5>=t {print "ATPEAK", $0}' "$MAXRSS_LOG"
+          sort -rn "$MAXRSS_LOG" | head -25 | sed 's/^/MAXRSS /'
+      - uses: ./.github/actions/cleanup-erigon
+        if: always()
+  per-test:
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: [./cl/beacon/handler, ./cl/phase1/forkchoice, ./cl/phase1/forkchoice/fork_graph, ./rpc/jsonrpc, ./execution/commitment/v3, ./execution/stagedsync]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: ./.github/actions/setup-erigon
+        with:
+          cleanup-space: true
+          ramdisk: true
+          cache-namespace: test-all-erigon-race
+      - name: RSS per test
+        env:
+          SKIP_FLAKY_TESTS: 'true'
+          CGO_CFLAGS: -D__BLST_PORTABLE__
+          ERIGON_COMMITMENT_V3: 'true'
+          ERIGON_SKIP_CL_SPECTEST: 'true'
+          GOEXPERIMENT: jsonv2
+          GODEBUG: cgocheck=0
+          GOTRACEBACK: '1'
+          PKG: ${{ matrix.pkg }}
+        run: |
+          go test -race -c -o "$RUNNER_TEMP/pkg.test" "$PKG"
+          cd "$PKG"
+          python3 "$GITHUB_WORKSPACE/.github/workflows/scripts/test-rss.py" "$RUNNER_TEMP/pkg.test" -test.v -test.timeout=60m | grep -E '^RSS|^--- FAIL|^(ok|FAIL|panic)'
+      - uses: ./.github/actions/cleanup-erigon
+        if: always()
