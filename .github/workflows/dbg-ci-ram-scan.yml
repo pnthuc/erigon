@@ -14,10 +14,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 1}
-          - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 2}
-          - {test-group: core-rpc, ref: bdc26196e530668be03fd7e112be8a9a5dc23fda, n: 1}
-          - {test-group: core-rpc, ref: bdc26196e530668be03fd7e112be8a9a5dc23fda, n: 2}
+          - {test-group: consensus, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
+          - {test-group: consensus, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
+          - {test-group: consensus, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
+          - {test-group: consensus, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
+          - {test-group: execution-other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
+          - {test-group: execution-other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
+          - {test-group: execution-other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
+          - {test-group: execution-other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
+          - {test-group: core-rpc, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
+          - {test-group: core-rpc, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
+          - {test-group: core-rpc, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
+          - {test-group: core-rpc, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
+          - {test-group: other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
+          - {test-group: other, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
+          - {test-group: other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
+          - {test-group: other, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
+          - {test-group: execution-tests, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 1}
+          - {test-group: execution-tests, ref: c10645d3b64fe0ed3286095728a3e7f36fd03dbf, n: 2}
+          - {test-group: execution-tests, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 1}
+          - {test-group: execution-tests, ref: 898a8a85a92cc9fc463c4c4b734e40f4e899334e, n: 2}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -35,7 +51,7 @@ jobs:
           REF: ${{ matrix.ref }}
         run: |
           git fetch -q --depth 1 origin "$REF"
-          git checkout -q FETCH_HEAD -- cl rpc
+          git checkout -q FETCH_HEAD -- .
       - name: Run tests with max RSS per package
         env:
           SKIP_FLAKY_TESTS: 'true'
@@ -49,6 +65,7 @@ jobs:
           read -r used shared at <<< "$(sort -rn "$RUNNER_TEMP/used.txt" | head -1)"
           echo "JOBPEAK used=$used MiB buffcache=$shared at=$at"
           awk -v t="$at" '$4<=t && $5>=t {print "ATPEAK", $0}' "$MAXRSS_LOG"
-          sort -rn "$MAXRSS_LOG" | head -25 | sed 's/^/MAXRSS /'
+          echo "JOBTIME $SECONDS s"
+          sort -rn "$MAXRSS_LOG" | head -40 | sed 's/^/MAXRSS /'
       - uses: ./.github/actions/cleanup-erigon
         if: always()
