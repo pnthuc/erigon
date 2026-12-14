@@ -14,14 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {test-group: consensus, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 1}
-          - {test-group: consensus, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 2}
-          - {test-group: consensus, ref: 36be50008bb9876ff77ed0e6457948484a42bebc, n: 1}
-          - {test-group: consensus, ref: 36be50008bb9876ff77ed0e6457948484a42bebc, n: 2}
           - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 1}
           - {test-group: core-rpc, ref: f998f87f7495788f30a3226bf60576e7ccea9120, n: 2}
-          - {test-group: core-rpc, ref: e62ec027dcb6257f9527c28f49bb07dcb27039c7, n: 1}
-          - {test-group: core-rpc, ref: e62ec027dcb6257f9527c28f49bb07dcb27039c7, n: 2}
+          - {test-group: core-rpc, ref: bdc26196e530668be03fd7e112be8a9a5dc23fda, n: 1}
+          - {test-group: core-rpc, ref: bdc26196e530668be03fd7e112be8a9a5dc23fda, n: 2}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,46 +50,5 @@ jobs:
           echo "JOBPEAK used=$used MiB buffcache=$shared at=$at"
           awk -v t="$at" '$4<=t && $5>=t {print "ATPEAK", $0}' "$MAXRSS_LOG"
           sort -rn "$MAXRSS_LOG" | head -25 | sed 's/^/MAXRSS /'
-      - uses: ./.github/actions/cleanup-erigon
-        if: always()
-  per-test:
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {pkg: ./cl/beacon/handler, ref: 36be50008bb9876ff77ed0e6457948484a42bebc}
-          - {pkg: ./rpc/jsonrpc, ref: e62ec027dcb6257f9527c28f49bb07dcb27039c7}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 1
-          persist-credentials: false
-      - uses: ./.github/actions/setup-erigon
-        with:
-          cleanup-space: true
-          ramdisk: true
-          cache-namespace: test-all-erigon-race
-      - name: Take the code under test
-        env:
-          REF: ${{ matrix.ref }}
-        run: |
-          git fetch -q --depth 1 origin "$REF"
-          git checkout -q FETCH_HEAD -- cl rpc
-      - name: RSS per test
-        env:
-          SKIP_FLAKY_TESTS: 'true'
-          CGO_CFLAGS: -D__BLST_PORTABLE__
-          ERIGON_COMMITMENT_V3: 'true'
-          ERIGON_SKIP_CL_SPECTEST: 'true'
-          GOEXPERIMENT: jsonv2
-          GODEBUG: cgocheck=0
-          GOTRACEBACK: '1'
-          PKG: ${{ matrix.pkg }}
-        run: |
-          go test -race -c -o "$RUNNER_TEMP/pkg.test" "$PKG"
-          cd "$PKG"
-          python3 "$GITHUB_WORKSPACE/.github/workflows/scripts/test-rss.py" "$RUNNER_TEMP/pkg.test" -test.v -test.timeout=60m | grep -E '^RSS|^--- FAIL|^(ok|FAIL|panic)'
       - uses: ./.github/actions/cleanup-erigon
         if: always()
