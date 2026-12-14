@@ -13,7 +13,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test-group: [execution-tests, execution-other, consensus, core-rpc, other]
+        include:
+          - {test-group: consensus, ref: 1b41b7a5258ce95d89e237f040a5f0ade8adb74a}
+          - {test-group: core-rpc, ref: 94cd36f641377701978f005106ed490528028a05}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,6 +28,12 @@ jobs:
           build-cache-extra-key: ${{ matrix.test-group }}-commitment-v3
           ramdisk: true
           cache-namespace: test-all-erigon-race
+      - name: Take the code under test
+        env:
+          REF: ${{ matrix.ref }}
+        run: |
+          git fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD -- cl rpc
       - name: Run tests with max RSS per package
         env:
           SKIP_FLAKY_TESTS: 'true'
@@ -47,7 +55,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [./cl/beacon/handler, ./cl/phase1/forkchoice, ./cl/phase1/forkchoice/fork_graph, ./rpc/jsonrpc, ./execution/commitment/v3, ./execution/stagedsync]
+        include:
+          - {pkg: ./cl/beacon/handler, ref: 1b41b7a5258ce95d89e237f040a5f0ade8adb74a}
+          - {pkg: ./cl/beacon/handler, ref: f998f87f7495788f30a3226bf60576e7ccea9120}
+          - {pkg: ./rpc/jsonrpc, ref: 94cd36f641377701978f005106ed490528028a05}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -59,6 +70,12 @@ jobs:
           cleanup-space: true
           ramdisk: true
           cache-namespace: test-all-erigon-race
+      - name: Take the code under test
+        env:
+          REF: ${{ matrix.ref }}
+        run: |
+          git fetch -q --depth 1 origin "$REF"
+          git checkout -q FETCH_HEAD -- cl rpc
       - name: RSS per test
         env:
           SKIP_FLAKY_TESTS: 'true'
